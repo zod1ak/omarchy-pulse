@@ -23,6 +23,40 @@ ApplicationWindow {
     readonly property var tasks: backend.processes
     readonly property var rows: tasks.rows
     readonly property var detail: tasks.detail
+    readonly property bool stopped: detail.state==="T"
+    readonly property bool actionable: info.opened && !paused && !!detail.allowed && !confirmBox.visible
+    function stateLabel(state: string): string {
+        switch(state) {
+        case "R": return qsTr("Running")
+        case "S": return qsTr("Sleeping")
+        case "D": return qsTr("Waiting for I/O")
+        case "T": return qsTr("Suspended")
+        case "Z": return qsTr("Zombie")
+        case "I": return qsTr("Idle")
+        default: return state
+        }
+    }
+    function filterBy(value: string) {
+        tasks.setFilter(tasks.filter===value ? "all" : value)
+        list.currentIndex=0
+        list.positionViewAtBeginning()
+        root.forceActiveFocus()
+    }
+    function request(op: string) {
+        if (!actionable) return
+        tasks.prepare(op)
+        if (tasks.pendingAction) confirmBox.open()
+    }
+    function send() {
+        if (confirmBox.opened && info.opened && !paused && tasks.pendingAction)
+            tasks.confirm()
+    }
+    Connections {
+        target: win.tasks
+        function onActionChanged() {
+            if (!win.tasks.pendingAction && confirmBox.visible) confirmBox.close()
+        }
+    }
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool narrow: width<780
     readonly property bool keys: !search.activeFocus && !help.visible && !info.visible
@@ -63,6 +97,8 @@ ApplicationWindow {
     Shortcut { sequence: "Up"; enabled: win.keys; onActivated: win.move(-1) }
     Shortcut { sequence: "Return"; enabled: win.keys; onActivated: win.inspect(list.currentIndex) }
     Shortcut { sequence: "Escape"; enabled: win.keys && search.text.length>0; onActivated: search.clear() }
+    Shortcut { sequence: "M"; enabled: win.keys; onActivated: win.filterBy("mine") }
+    Shortcut { sequence: "S"; enabled: win.keys; onActivated: win.filterBy("stopped") }
 
     component Mono: Text {
         color: win.paper
@@ -83,6 +119,28 @@ ApplicationWindow {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: key.pressed()
+        }
+    }
+    component Command: AbstractButton {
+        id: command
+        property color tint: win.acid
+        property bool solid: false
+        implicitHeight: 31
+        implicitWidth: caption.implicitWidth+20
+        opacity: enabled ? 1 : 0.4
+        hoverEnabled: true
+        background: Rectangle {
+            border.color: command.tint
+            border.width: command.visualFocus ? 2 : 1
+            color: command.solid || command.hovered || command.down ? command.tint : win.ink
+        }
+        contentItem: Mono {
+            id: caption
+            text: command.text
+            horizontalAlignment: Text.AlignHCenter
+            font.bold: true
+            color: command.solid || command.hovered || command.down
+                   ? (win.desktop ? theme.accentForeground : win.ink) : command.tint
         }
     }
     component Barcode: Row {
@@ -205,7 +263,8 @@ ApplicationWindow {
             }
             Field {
                 header: line.header; picked: line.picked
-                column: "name"; label: qsTr("PROCESS"); value: line.entry.name ?? ""
+                column: "name"; label: qsTr("PROCESS"); value: (line.entry.state==="T" ? "Ⅱ " : "")+(line.entry.name ?? "")
+                tint: line.entry.state==="T" ? win.hot : win.paper
                 numeric: false; Layout.fillWidth: true
             }
             Field {
@@ -321,13 +380,26 @@ ApplicationWindow {
             Mono { text: "04"; color: win.acid; font.bold: true }
             Mono { text: qsTr("PROCESSES"); font.family: "sans-serif"; font.weight: Font.Black; font.pixelSize: 17 }
             Mono {
-                text: search.text ? list.count+"/"+win.tasks.total : String(win.tasks.total)
+                text: search.text || win.tasks.filter!=="all" ? list.count+"/"+win.tasks.total : String(win.tasks.total)
                 color: win.accentInk; leftPadding: 6; rightPadding: 6; font.bold: true
                 Rectangle { anchors.fill: parent; color: win.acid; z: -1 }
             }
             Item { Layout.fillWidth: true }
+            Command {
+                text: qsTr("Mine")
+                solid: win.tasks.filter==="mine"
+                Layout.preferredHeight: 27
+                onClicked: win.filterBy("mine")
+            }
+            Command {
+                text: qsTr("Suspended")
+                tint: win.hot
+                solid: win.tasks.filter==="stopped"
+                Layout.preferredHeight: 27
+                onClicked: win.filterBy("stopped")
+            }
             Rectangle {
-                Layout.preferredWidth: win.narrow ? 220 : 285; Layout.preferredHeight: 27
+                Layout.preferredWidth: win.narrow ? 190 : 260; Layout.preferredHeight: 27
                 color: win.ink; border.color: search.activeFocus ? win.acid : win.dim
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 7; anchors.rightMargin: 5
@@ -404,13 +476,18 @@ ApplicationWindow {
     component Panel: Popup {
         anchors.centerIn: Overlay.overlay
         modal: true; focus: true; padding: 20
+        Overlay.modal: Rectangle { color: "#99030504" }
         background: Rectangle { color: win.ink; border.color: win.acid; border.width: 1; radius: theme.radius }
     }
     Panel {
         id: info
         objectName: "info"
-        width: 418
+        width: 542
+        onClosed: win.tasks.select("")
         contentItem: ColumnLayout {
+            Shortcut { sequence: "P"; enabled: win.actionable; onActivated: win.request(win.stopped ? "resume" : "stop") }
+            Shortcut { sequence: "Delete"; enabled: win.actionable && !win.stopped; onActivated: win.request("term") }
+            Shortcut { sequence: "Shift+Delete"; enabled: win.actionable; onActivated: win.request("kill") }
             LayoutMirroring.enabled: win.rtl
             LayoutMirroring.childrenInherit: true
             spacing: 10
@@ -423,7 +500,7 @@ ApplicationWindow {
                 model: win.detail.id ? [
                     ["PID / PPID", win.detail.pid+" / "+win.detail.ppid],
                     [qsTr("USER"),win.detail.user],
-                    [qsTr("State"),win.detail.state],
+                    [qsTr("State"),win.stateLabel(win.detail.state)],
                     [qsTr("THREADS"),win.detail.threads],
                     ["CPU",win.detail.cpu>=0 ? win.num(win.detail.cpu)+"%" : "—"],
                     ["RSS / VIRT",win.num(win.detail.rss)+" / "+win.num(win.detail.vm)+" MiB"],
@@ -435,6 +512,86 @@ ApplicationWindow {
                     required property var modelData
                     Mono { text: parent.modelData[0]; color: win.dim; Layout.fillWidth: true }
                     Mono { text: String(parent.modelData[1]); font.bold: true }
+                }
+            }
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.track }
+            Mono {
+                Layout.fillWidth: true
+                visible: text.length>0
+                wrapMode: Text.Wrap
+                color: win.ice
+                text: win.tasks.feedback || (!win.detail.id ? "" : win.paused ? qsTr("Resume monitoring to manage processes.")
+                      : !win.detail.allowed ? qsTr("Read only: protected or owned by another user.") : "")
+            }
+            RowLayout {
+                visible: !!win.detail.allowed && !win.paused
+                Layout.fillWidth: true
+                spacing: 8
+                Command {
+                    objectName: "suspend"
+                    Layout.fillWidth: true
+                    text: win.stopped ? qsTr("Resume") : qsTr("Suspend")
+                    tint: win.ice
+                    onClicked: win.request(win.stopped ? "resume" : "stop")
+                }
+                Command {
+                    objectName: "terminate"
+                    Layout.fillWidth: true
+                    enabled: !win.stopped
+                    text: qsTr("Terminate")
+                    onClicked: win.request("term")
+                }
+                Command {
+                    objectName: "kill"
+                    Layout.fillWidth: true
+                    text: qsTr("Force kill")
+                    tint: win.hot
+                    onClicked: win.request("kill")
+                }
+            }
+        }
+    }
+    Panel {
+        id: confirmBox
+        objectName: "confirmBox"
+        width: 472
+        property string op: ""
+        onAboutToShow: op=win.tasks.pendingAction
+        readonly property color tint: op==="kill" ? win.hot : win.acid
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onClosed: if (win.tasks.pendingAction) win.tasks.cancel()
+        onOpened: back.forceActiveFocus()
+        background: Rectangle { color: win.ink; border.color: confirmBox.tint; border.width: 2 }
+        contentItem: ColumnLayout {
+            Shortcut { sequence: "Ctrl+Return"; enabled: confirmBox.opened; onActivated: win.send() }
+            LayoutMirroring.enabled: win.rtl
+            LayoutMirroring.childrenInherit: true
+            spacing: 14
+            Mono {
+                color: confirmBox.tint; font.bold: true; font.pixelSize: 16
+                text: confirmBox.op==="term" ? qsTr("Terminate")+" / SIGTERM"
+                    : confirmBox.op==="kill" ? qsTr("Force kill")+" / SIGKILL"
+                    : confirmBox.op==="stop" ? qsTr("Suspend")+" / SIGSTOP" : qsTr("Resume")+" / SIGCONT"
+            }
+            Mono {
+                Layout.fillWidth: true; font.bold: true
+                text: "PID "+(win.detail.pid ?? "—")+"  /  "+(win.detail.name ?? "—")
+            }
+            Mono {
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                text: confirmBox.op==="kill" ? qsTr("Immediate exit without cleanup. Unsaved data may be lost.")
+                    : confirmBox.op==="term" ? qsTr("Ask the process to exit. Unsaved data may be lost.")
+                    : confirmBox.op==="stop" ? qsTr("The process will stay frozen until resumed, even if Pulse closes.")
+                    : qsTr("Allow the suspended process to run again.")
+            }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 10
+                Command { id: back; text: qsTr("Cancel"); Layout.fillWidth: true; onClicked: confirmBox.close() }
+                Command {
+                    objectName: "confirmSignal"
+                    text: qsTr("Confirm")+"  [Ctrl+Enter]"
+                    tint: confirmBox.tint; Layout.fillWidth: true
+                    onClicked: win.send()
                 }
             }
         }
@@ -449,6 +606,10 @@ ApplicationWindow {
             Mono { text: qsTr("[/] Search by name, PID or user") }
             Mono { text: "↑ ↓   "+qsTr("[ENTER] Details") }
             Mono { text: qsTr("Click a column to sort. CPU: 100% = one thread.") }
+            Mono { text: "[M] "+qsTr("Mine")+"   [S] "+qsTr("Suspended") }
+            Mono { text: "[P] "+qsTr("Suspend")+" / "+qsTr("Resume") }
+            Mono { text: "[Del] "+qsTr("Terminate")+"   [Shift+Del] "+qsTr("Force kill") }
+            Mono { text: "[Ctrl+Enter] "+qsTr("Confirm")+"   [Esc] "+qsTr("Cancel") }
             Mono { text: qsTr("[T] Palette")+"   ACID ↔ OMARCHY" }
             Mono { text: qsTr("[Q] Quit") }
             Key { text: qsTr("[ESC] Close"); color: win.acid; onPressed: help.close() }

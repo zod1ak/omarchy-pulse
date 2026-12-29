@@ -9,6 +9,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <csignal>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -169,6 +170,72 @@ class PulseTests : public QObject {
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
 
+    void manageOnlyTestChildren_data() {
+        QTest::addColumn<QString>("operation");
+        QTest::addColumn<int>("signalNumber");
+        QTest::newRow("normal") << QString("term") << SIGTERM;
+        QTest::newRow("forced") << QString("kill") << SIGKILL;
+    }
+
+    void manageOnlyTestChildren() {
+        QFETCH(QString,operation);
+        QFETCH(int,signalNumber);
+        QProcess child;
+        child.start("/usr/bin/sleep",{"60"});
+        QVERIFY(child.waitForStarted());
+        Processes tasks;
+        tasks.sample();
+        QTRY_VERIFY(tasks.total()>0);
+        tasks.setFilter("mine");
+        QString id;
+        for (const auto &row:tasks.rows())
+            if (row.toMap()["pid"].toLongLong()==child.processId()) id=row.toMap()["id"].toString();
+        QVERIFY(!id.isEmpty());
+        tasks.select(id);
+        tasks.prepare("anything");
+        QVERIFY(tasks.pendingAction().isEmpty());
+        tasks.prepare(operation);
+        QCOMPARE(tasks.pendingAction(),operation);
+        tasks.cancel();
+        tasks.confirm();
+        QCOMPARE(child.state(),QProcess::Running);
+        tasks.prepare("stop");
+        tasks.confirm();
+        tasks.setFilter("stopped");
+        QTRY_VERIFY_WITH_TIMEOUT((tasks.sample(),tasks.detail()["state"]=="T"),2000);
+        QVERIFY(!tasks.rows().isEmpty());
+        tasks.prepare("resume");
+        tasks.confirm();
+        QTRY_VERIFY_WITH_TIMEOUT((tasks.sample(),tasks.detail()["state"]!="T"),2000);
+        tasks.prepare(operation);
+        QCOMPARE(tasks.pendingAction(),operation);
+        tasks.confirm();
+        QVERIFY(child.waitForFinished(2000));
+        QCOMPARE(child.exitStatus(),QProcess::CrashExit);
+        QCOMPARE(child.exitCode(),signalNumber);
+    }
+
+    void staleSignalIsRejected() {
+        QProcess child;
+        child.start("/usr/bin/sleep",{"60"});
+        QVERIFY(child.waitForStarted());
+        Processes tasks;
+        tasks.sample();
+        QTRY_VERIFY(tasks.total()>0);
+        QString id;
+        for (const auto &row:tasks.rows())
+            if (row.toMap()["pid"].toLongLong()==child.processId()) id=row.toMap()["id"].toString();
+        QVERIFY(!id.isEmpty());
+        tasks.select(id);
+        tasks.prepare("kill");
+        QCOMPARE(tasks.pendingAction(),"kill");
+        child.terminate();
+        QVERIFY(child.waitForFinished());
+        tasks.confirm();
+        QVERIFY(tasks.pendingAction().isEmpty());
+        QVERIFY(tasks.feedback().contains("No signal sent"));
+    }
+
     void processesAreSearchableAndKeepIdentity() {
         Processes tasks;
         tasks.sample();
@@ -185,6 +252,9 @@ private slots:
             if (row.toMap()["pid"].toLongLong()==pid) id=row.toMap()["id"].toString();
         QVERIFY(!id.isEmpty());
         tasks.select(id);
+        QVERIFY(!tasks.detail()["allowed"].toBool());
+        tasks.prepare("term");
+        QVERIFY(tasks.pendingAction().isEmpty());
         tasks.search("no such process 123456789");
         QVERIFY(tasks.rows().isEmpty());
         QCOMPARE(tasks.detail()["pid"].toLongLong(),pid);
@@ -456,6 +526,48 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!info->property("visible").toBool());
 
+        QProcess child;
+        child.start("/usr/bin/sleep",{"60"});
+        QVERIFY(child.waitForStarted());
+        search->setProperty("text",QString::number(child.processId()));
+        QTRY_VERIFY(!backend.processes()->rows().isEmpty());
+        QTRY_COMPARE(backend.processes()->rows().first().toMap()["pid"].toLongLong(),child.processId());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(info->property("opened").toBool());
+        QCOMPARE(backend.processes()->detail()["pid"].toLongLong(),child.processId());
+        auto *confirm=window->findChild<QObject *>("confirmBox");
+        QVERIFY(confirm);
+        auto *suspend = item(window->contentItem(),"suspend");
+        QVERIFY(suspend && suspend->isVisible());
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,
+                          suspend->mapToScene(suspend->boundingRect().center()).toPoint());
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QCOMPARE(backend.processes()->pendingAction(),"stop");
+        auto *button = item(window->contentItem(),"confirmSignal");
+        QVERIFY(button && button->isVisible());
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,
+                          button->mapToScene(button->boundingRect().center()).toPoint());
+        QTRY_COMPARE_WITH_TIMEOUT(backend.processes()->detail()["state"].toString(),QString("T"),3000);
+        QTest::keyClick(window,Qt::Key_P);
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QCOMPARE(backend.processes()->pendingAction(),"resume");
+        QTest::keyClick(window,Qt::Key_Return,Qt::ControlModifier);
+        QTRY_VERIFY_WITH_TIMEOUT(backend.processes()->detail()["state"].toString()!="T",3000);
+        QTest::keyClick(window,Qt::Key_Delete,Qt::ShiftModifier);
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QCOMPARE(backend.processes()->pendingAction(),"kill");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!confirm->property("visible").toBool());
+        QVERIFY(backend.processes()->pendingAction().isEmpty());
+        QVERIFY(info->property("opened").toBool());
+        QTest::keyClick(window,Qt::Key_Delete);
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QCOMPARE(backend.processes()->pendingAction(),"term");
+        QCOMPARE(backend.processes()->detail()["pid"].toLongLong(),child.processId());
+        QTest::keyClick(window,Qt::Key_Return,Qt::ControlModifier);
+        QTRY_COMPARE(child.state(),QProcess::NotRunning);
+        QCOMPARE(child.exitCode(),SIGTERM);
+        QTRY_VERIFY(!confirm->property("visible").toBool());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
