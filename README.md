@@ -34,4 +34,14 @@
 
 Данные: `/proc/stat`, `/proc/meminfo`, `/proc/<pid>/stat`, Intel `coretemp`, `nvidia-smi` (GPU 0). Для расчёта загрузки CPU нужны два замера. В списке видны только доступные для чтения процессы.
 
-Сборка и тесты: `bin/test` (CMake, C++, Qt 6 Quick и Test). Установка: `cmake --install build --prefix ~/.local`.
+## Установка на Omarchy / Arch Linux
+
+```bash
+sudo pacman -S --needed git base-devel cmake qt6-base qt6-declarative qt6-svg
+git clone https://github.com/zod1ak/omarchy-pulse.git
+cd omarchy-pulse
+bin/test
+cmake --install build --prefix ~/.local
+```
+
+Запускайте **Pulse** из меню приложений или командой `~/.local/bin/pulse`. Тесты запускаются от обычного пользователя. Для проверки сигналов они создают временные процессы `sleep`.
