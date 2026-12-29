@@ -8,5 +8,19 @@
   "[T] Palette": "[T] Farver",
   "[?] Keys": "[?] Taster",
   "[Q] Quit": "[Q] Afslut",
-  "[ESC] Close": "[ESC] Luk"
+  "[ESC] Close": "[ESC] Luk",
+  "Threads: %1": "Tråde: %1",
+  "PROCESS": "PROCES",
+  "USER": "BRUGER",
+  "THREADS": "TRÅDE",
+  "CPU TIME": "CPU-TID",
+  "PROCESSES": "PROCESSER",
+  "Name, PID, user": "Navn, PID, bruger",
+  "No matching processes": "Ingen matchende processer",
+  "[ENTER] Details": "[ENTER] Detaljer",
+  "Process ended": "Proces afsluttet",
+  "State": "Status",
+  "Elapsed": "Køretid",
+  "[/] Search by name, PID or user": "[/] Søg efter navn, PID eller bruger",
+  "Click a column to sort. CPU: 100% = one thread.": "Klik på en kolonne for at sortere. 100% CPU = én tråd."
 }

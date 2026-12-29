@@ -8,5 +8,19 @@
   "[T] Palette": "[T] Palette",
   "[?] Keys": "[?] Keys",
   "[Q] Quit": "[Q] Quit",
-  "[ESC] Close": "[ESC] Close"
+  "[ESC] Close": "[ESC] Close",
+  "Threads: %1": "Threads: %1",
+  "PROCESS": "PROCESS",
+  "USER": "USER",
+  "THREADS": "THREADS",
+  "CPU TIME": "CPU TIME",
+  "PROCESSES": "PROCESSES",
+  "Name, PID, user": "Name, PID, user",
+  "No matching processes": "No matching processes",
+  "[ENTER] Details": "[ENTER] Details",
+  "Process ended": "Process ended",
+  "State": "State",
+  "Elapsed": "Elapsed",
+  "[/] Search by name, PID or user": "[/] Search by name, PID or user",
+  "Click a column to sort. CPU: 100% = one thread.": "Click a column to sort. CPU: 100% = one thread."
 }

@@ -47,12 +47,14 @@ Backend::~Backend() {
 }
 
 void Backend::reset() {
+    tasks.reset();
     previous.clear();
     acceptGpu = false;
     if (gpu.state()!=QProcess::NotRunning) gpu.kill();
 }
 
 void Backend::sample() {
+    tasks.sample();
     metrics["clock"] = QTime::currentTime().toString("HH:mm:ss");
     QVariantList threads;
     metrics["cpu"] = -1;

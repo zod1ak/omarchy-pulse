@@ -169,6 +169,31 @@ class PulseTests : public QObject {
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
 
+    void processesAreSearchableAndKeepIdentity() {
+        Processes tasks;
+        tasks.sample();
+        QTRY_VERIFY(tasks.total()>0);
+        tasks.sortBy("rss");
+        QVERIFY(!tasks.ascending());
+        QVERIFY(tasks.rows().first().toMap()["rss"].toDouble()>=tasks.rows().last().toMap()["rss"].toDouble());
+        tasks.sortBy("rss");
+        QVERIFY(tasks.ascending());
+        const auto pid = QCoreApplication::applicationPid();
+        tasks.search(QString::number(pid));
+        QString id;
+        for (const auto &row : tasks.rows())
+            if (row.toMap()["pid"].toLongLong()==pid) id=row.toMap()["id"].toString();
+        QVERIFY(!id.isEmpty());
+        tasks.select(id);
+        tasks.search("no such process 123456789");
+        QVERIFY(tasks.rows().isEmpty());
+        QCOMPARE(tasks.detail()["pid"].toLongLong(),pid);
+        tasks.sample();
+        QTRY_VERIFY(tasks.detail()["cpu"].toDouble()>=0);
+        tasks.select(id+"0");
+        QVERIFY(tasks.detail().isEmpty());
+    }
+
     void samplesLinuxCounters() {
         Backend backend;
         QVERIFY(backend.data()["ram"].toInt() >= 0);
@@ -395,6 +420,11 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
 
         QVERIFY(item(window->contentItem(), "cpu"));
+        auto *list=item(window->contentItem(),"list");
+        QVERIFY(list);
+        QTRY_VERIFY(list->height()>=360);
+        window->resize(620,480);
+        QTRY_VERIFY(list->height()>=192 && list->height()<360);
         QTest::keyClick(window, Qt::Key_Space);
         QVERIFY(window->property("paused").toBool());
         QTest::keyClick(window, Qt::Key_Space);
@@ -408,6 +438,23 @@ private slots:
         // A Material popup animates out: `opened` drops at once, `visible` after.
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
+
+        auto *search = item(window->contentItem(), "search");
+        QVERIFY(search);
+        QTest::keyClick(window, Qt::Key_Slash);
+        QTRY_VERIFY(search->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_T);
+        QCOMPARE(search->property("text").toString(),QString("t"));
+        QVERIFY(window->property("desktop").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!search->hasActiveFocus());
+        QTRY_VERIFY(!backend.processes()->rows().isEmpty());
+        QTest::keyClick(window, Qt::Key_Return);
+        auto *info = window->findChild<QObject *>("info");
+        QVERIFY(info);
+        QTRY_VERIFY(info->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!info->property("visible").toBool());
 
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);

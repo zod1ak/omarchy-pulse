@@ -8,5 +8,19 @@
   "[T] Palette": "[T] الألوان",
   "[?] Keys": "[?] المفاتيح",
   "[Q] Quit": "[Q] خروج",
-  "[ESC] Close": "[ESC] إغلاق"
+  "[ESC] Close": "[ESC] إغلاق",
+  "Threads: %1": "الخيوط: %1",
+  "PROCESS": "العملية",
+  "USER": "المستخدم",
+  "THREADS": "الخيوط",
+  "CPU TIME": "وقت المعالج",
+  "PROCESSES": "العمليات",
+  "Name, PID, user": "الاسم، PID، المستخدم",
+  "No matching processes": "لا توجد نتائج",
+  "[ENTER] Details": "[ENTER] التفاصيل",
+  "Process ended": "انتهت العملية",
+  "State": "الحالة",
+  "Elapsed": "المدة",
+  "[/] Search by name, PID or user": "[/] البحث بالاسم أو PID أو المستخدم",
+  "Click a column to sort. CPU: 100% = one thread.": "انقر على عمود للترتيب. 100% = خيط واحد."
 }

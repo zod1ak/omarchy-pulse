@@ -11,24 +11,38 @@ ApplicationWindow {
     visible: true
     property bool desktop: false
     property bool paused: false
-    readonly property color ink: desktop ? theme.background : "#10110e"
-    readonly property color paper: desktop ? theme.foreground : "#efefe7"
-    readonly property color acid: desktop ? theme.accent : "#c0ff32"
+    readonly property color ink: desktop ? theme.background : "#090b09"
+    readonly property color paper: desktop ? theme.foreground : "#f1f3eb"
+    readonly property color acid: desktop ? theme.accent : "#c0ff00"
+    readonly property color ice: desktop ? theme.accent : "#54eeff"
+    readonly property color hot: desktop ? theme.accent : "#ff7152"
     readonly property color accentInk: desktop ? theme.accentForeground : ink
     readonly property color dim: Qt.tint(ink,Qt.alpha(paper,0.68))
-    readonly property color track: Qt.tint(ink,Qt.alpha(paper,0.13))
-    readonly property real u: Math.min(width/940,height/660)
-    readonly property int pad: Math.round(24*u)
+    readonly property color track: Qt.tint(ink,Qt.alpha(paper,0.15))
     readonly property var d: backend.data
+    readonly property var tasks: backend.processes
+    readonly property var rows: tasks.rows
+    readonly property var detail: tasks.detail
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
+    readonly property bool narrow: width<780
+    readonly property bool keys: !search.activeFocus && !help.visible && !info.visible
+    readonly property int pad: narrow ? 9 : 15
     color: ink
     Material.theme: desktop && theme.light ? Material.Light : Material.Dark
     Material.accent: acid
     Material.background: ink
     Material.foreground: paper
-    function sizeText(a: real,b: real): string {
-        const locale = Qt.locale(translator.language)
-        return a.toLocaleString(locale,"f",1)+" / "+b.toLocaleString(locale,"f",1)+" GiB"
+    function num(n: real): string {
+        return n.toLocaleString(Qt.locale(translator.language),"f",1)
+    }
+    function inspect(index: int) {
+        if (!rows[index]) return
+        tasks.select(rows[index].id)
+        info.open()
+    }
+    function move(step: int) {
+        list.currentIndex = Math.max(0,Math.min(list.count-1,list.currentIndex+step))
+        list.positionViewAtIndex(list.currentIndex,ListView.Contain)
     }
     Timer {
         running: win.visible && !win.paused && win.visibility !== Window.Minimized
@@ -39,110 +53,29 @@ ApplicationWindow {
             else backend.sample()
         }
     }
-    Shortcut { sequence: "Space"; onActivated: win.paused = !win.paused }
-    Shortcut { sequence: "T"; onActivated: win.desktop = !win.desktop }
-    Shortcut { sequence: "Q"; onActivated: Qt.quit() }
-    Shortcut { sequence: "?"; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "Space"; enabled: win.keys; onActivated: win.paused = !win.paused }
+    Shortcut { sequence: "T"; enabled: win.keys; onActivated: win.desktop = !win.desktop }
+    Shortcut { sequence: "Q"; enabled: win.keys; onActivated: Qt.quit() }
+    Shortcut { sequence: "?"; enabled: !search.activeFocus && !info.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "/"; enabled: win.keys; onActivated: search.forceActiveFocus() }
+    Shortcut { sequence: "Ctrl+F"; enabled: !info.visible && !help.visible; onActivated: search.forceActiveFocus() }
+    Shortcut { sequence: "Down"; enabled: win.keys; onActivated: win.move(1) }
+    Shortcut { sequence: "Up"; enabled: win.keys; onActivated: win.move(-1) }
+    Shortcut { sequence: "Return"; enabled: win.keys; onActivated: win.inspect(list.currentIndex) }
+    Shortcut { sequence: "Escape"; enabled: win.keys && search.text.length>0; onActivated: search.clear() }
 
     component Mono: Text {
         color: win.paper
         font.family: "monospace"
-        font.bold: true
-        font.pixelSize: Math.max(12,Math.round(15*win.u))
+        font.pixelSize: 12
+        textFormat: Text.PlainText
         verticalAlignment: Text.AlignVCenter
-    }
-    component Meter: Row {
-        id: meter
-        required property int value
-        required property real px
-        Mono {
-            text: meter.value < 0 ? "—" : meter.value.toString().padStart(2,"0")
-            font.family: "sans-serif"; font.weight: Font.Black
-            font.pixelSize: meter.px
-            font.letterSpacing: -meter.px*0.07
-            height: meter.px
-        }
-        Mono {
-            text: "%"
-            color: win.acid
-            font.pixelSize: meter.px*0.39
-            topPadding: meter.px*0.1
-            leftPadding: meter.px*0.09
-        }
-    }
-    component Tag: RowLayout {
-        required property string number
-        required property string label
-        property string info
-        id: tag
-        spacing: 12*win.u
-        Mono {
-            text: tag.number
-            color: win.accentInk
-            padding: 4*win.u
-            leftPadding: 8*win.u; rightPadding: leftPadding
-            Rectangle { anchors.fill: parent; color: win.acid; z: -1 }
-        }
-        Mono { text: tag.label; font.pixelSize: 26*win.u }
-        Mono {
-            Layout.fillWidth: true
-            text: tag.info; color: win.dim
-            horizontalAlignment: Text.AlignRight
-            elide: Text.ElideRight
-        }
-    }
-    component Tile: ColumnLayout {
-        id: tile
-        required property bool gpu
-        readonly property int load: gpu ? win.d.gpu : win.d.ram
-        Layout.fillWidth: true; Layout.fillHeight: true
-        Layout.preferredWidth: 1
-        Layout.margins: win.pad
-        spacing: 0
-        Tag {
-            Layout.fillWidth: true
-            number: tile.gpu ? "02" : "03"
-            label: tile.gpu ? "GPU" : "RAM"
-            info: tile.load<0 ? qsTr("Unavailable") : tile.gpu ? win.d.card
-                : qsTr("Available: %1 GiB").arg((win.d.total-win.d.used).toLocaleString(Qt.locale(translator.language),"f",1))
-        }
-        RowLayout {
-            Layout.fillWidth: true; Layout.fillHeight: true
-            Meter { value: tile.load; px: 96*win.u }
-            Item { Layout.fillWidth: true }
-            Mono {
-                visible: tile.gpu && tile.load>=0
-                text: win.d.gpuTemp ? win.d.gpuTemp+"°C" : "—°C"
-                font.pixelSize: 24*win.u
-            }
-        }
-        Row {
-            id: strip
-            Layout.fillWidth: true
-            Layout.preferredHeight: 30*win.u
-            spacing: 3*win.u
-            Repeater {
-                model: 40
-                Rectangle {
-                    required property int index
-                    width: (strip.width-39*strip.spacing)/40
-                    height: strip.height
-                    color: index < Math.round(tile.load*0.4) ? win.acid : win.track
-                }
-            }
-        }
-        Mono {
-            topPadding: 12*win.u
-            color: win.dim
-            text: tile.load<0 ? (tile.gpu ? "nvidia-smi: —" : "/proc/meminfo: —")
-                : tile.gpu ? "VRAM  "+win.sizeText(win.d.vram,win.d.capacity)
-                           : "RAM   "+win.sizeText(win.d.used,win.d.total)
-        }
+        elide: Text.ElideRight
     }
     component Key: Mono {
         id: key
         signal pressed()
-        padding: 5
+        padding: 4
         color: hover.containsMouse ? win.acid : win.paper
         MouseArea {
             id: hover
@@ -152,144 +85,373 @@ ApplicationWindow {
             onClicked: key.pressed()
         }
     }
+    component Barcode: Row {
+        spacing: 2
+        Repeater {
+            model: [2,1,5,1,2,4,1,3,1,1,6,2,1,3,5,1,1,2,3,1,4,2,2]
+            Rectangle {
+                required property int modelData
+                width: modelData; height: 19; color: win.ink
+            }
+        }
+    }
+    component Metric: ColumnLayout {
+        id: meter
+        required property int kind
+        required property string label
+        required property int value
+        required property color tint
+        required property string note
+        required property string caption
+        Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.margins: win.pad
+        spacing: 6
+        RowLayout {
+            Layout.fillWidth: true
+            Mono { text: "0"+(meter.kind+1); color: meter.tint; font.bold: true }
+            Mono { text: meter.label; font.bold: true; font.pixelSize: 14 }
+            Mono {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+                text: meter.caption; color: win.dim
+                font.pixelSize: win.narrow ? 10 : 12
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+            Mono {
+                text: meter.value<0 ? "—" : meter.value.toString().padStart(2,"0")+"%"
+                font.family: "sans-serif"; font.weight: Font.Black
+                font.pixelSize: win.narrow ? 28 : 36
+                font.letterSpacing: -1.6
+                Layout.preferredHeight: 39
+            }
+            Row {
+                id: graph
+                Layout.fillWidth: true; Layout.preferredHeight: 30
+                spacing: meter.kind===0 ? 3 : 2
+                clip: true
+                Repeater {
+                    id: segments
+                    model: meter.kind===0 ? win.d.cores.length : 32
+                    Rectangle {
+                        id: segment
+                        required property int index
+                        readonly property int load: meter.kind===0 ? win.d.cores[index] ?? 0 : meter.value
+                        width: Math.max(1,(graph.width+graph.spacing)/segments.count-graph.spacing)
+                        height: graph.height; color: win.track
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: meter.kind===0 ? Math.max(0,Math.ceil(parent.height*segment.load/100))
+                                : segment.index<Math.round(segment.load*0.32) ? parent.height : 0
+                            color: meter.tint
+                        }
+                        HoverHandler { id: pointer }
+                        ToolTip.visible: pointer.hovered && meter.kind===0
+                        ToolTip.text: "CPU "+index+" / "+(load<0 ? "—" : load+"%")
+                    }
+                }
+            }
+        }
+        Mono { Layout.fillWidth: true; text: meter.note; color: meter.tint; font.pixelSize: win.narrow ? 11 : 12 }
+    }
+    component Field: Mono {
+        id: field
+        required property string column
+        required property string label
+        required property string value
+        required property bool header
+        required property bool picked
+        property bool numeric: true
+        property color tint: win.paper
+        readonly property bool sorted: win.tasks.sortKey===column
+        Layout.fillHeight: true
+        horizontalAlignment: numeric ? Text.AlignRight : Text.AlignLeft
+        font.bold: header || picked
+        font.pixelSize: header ? 11 : 12
+        text: header ? label+(sorted ? (win.tasks.ascending ? " ↑" : " ↓") : "") : value
+        color: picked ? win.accentInk : header ? (sorted || tap.containsMouse ? win.acid : win.dim) : tint
+        MouseArea {
+            id: tap
+            anchors.fill: parent
+            enabled: field.header
+            hoverEnabled: enabled
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                win.tasks.sortBy(field.column)
+                list.positionViewAtBeginning()
+                list.currentIndex=0
+                root.forceActiveFocus()
+            }
+        }
+    }
+    component ProcessLine: Rectangle {
+        id: line
+        property bool header: false
+        property bool picked: false
+        property var entry: ({})
+        color: picked ? win.acid : header ? win.track : win.ink
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: win.pad; anchors.rightMargin: win.pad+6
+            spacing: win.narrow ? 10 : 20
+            Field {
+                header: line.header; picked: line.picked
+                column: "pid"; label: "PID"; value: String(line.entry.pid ?? "")
+                Layout.preferredWidth: 56; numeric: false; tint: win.dim
+            }
+            Field {
+                header: line.header; picked: line.picked
+                column: "name"; label: qsTr("PROCESS"); value: line.entry.name ?? ""
+                numeric: false; Layout.fillWidth: true
+            }
+            Field {
+                header: line.header; picked: line.picked
+                column: "user"; label: qsTr("USER"); value: line.entry.user ?? ""
+                Layout.preferredWidth: win.narrow ? 85 : 130; numeric: false; tint: win.dim
+            }
+            Field {
+                header: line.header; picked: line.picked
+                column: "threads"; label: qsTr("THREADS"); value: String(line.entry.threads ?? "")
+                Layout.preferredWidth: 76
+            }
+            Field {
+                header: line.header; picked: line.picked
+                column: "cpu"; label: "CPU %"; value: line.entry.cpu>=0 ? win.num(line.entry.cpu) : "—"
+                Layout.preferredWidth: 70; tint: line.entry.cpu>0 ? win.acid : win.dim
+            }
+            Field {
+                header: line.header; picked: line.picked
+                column: "rss"; label: "RSS MiB"; value: win.num(line.entry.rss ?? 0)
+                Layout.preferredWidth: 85; tint: win.ice
+            }
+            Field {
+                visible: !win.narrow
+                header: line.header; picked: line.picked
+                Layout.preferredWidth: 90
+                column: "ticks"; label: qsTr("CPU TIME"); value: line.entry.runtime ?? ""
+                tint: win.dim
+            }
+        }
+    }
     ColumnLayout {
+        id: root
         anchors.fill: parent
+        focus: true
         LayoutMirroring.enabled: win.rtl
         LayoutMirroring.childrenInherit: true
         spacing: 0
         Rectangle {
-            Layout.fillWidth: true; Layout.preferredHeight: 100*win.u
-            color: win.acid
+            Layout.fillWidth: true; Layout.preferredHeight: 46
+            color: win.paper
             RowLayout {
-                anchors.fill: parent; anchors.leftMargin: win.pad; anchors.rightMargin: win.pad
-                spacing: 16*win.u
-                Item {
-                    Layout.preferredWidth: 68*win.u
-                    Layout.preferredHeight: 64*win.u
+                anchors.fill: parent
+                anchors.rightMargin: win.pad
+                spacing: 14
+                Rectangle {
+                    color: win.acid
+                    Layout.preferredWidth: 163; Layout.fillHeight: true
                     Row {
                         anchors.centerIn: parent
-                        spacing: 4*win.u
-                        Repeater {
-                            model: [18,36,64,28,46,16]
-                            Rectangle {
-                                required property int modelData
-                                color: win.accentInk
-                                width: 8*win.u; height: modelData*win.u
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                        }
-                    }
-                }
-                Mono {
-                    text: "PULSE"
-                    Layout.preferredHeight: 90*win.u
-                    font.family: "sans-serif"; font.weight: Font.Black
-                    font.pixelSize: 76*win.u; font.letterSpacing: -5*win.u
-                    color: win.accentInk
-                }
-                Item { Layout.fillWidth: true }
-                Column {
-                    Mono {
-                        anchors.right: parent.right
-                        text: win.paused ? qsTr("Ⅱ PAUSED") : qsTr("● LIVE")
-                        color: win.accentInk
-                    }
-                    Mono { text: win.d.clock; font.pixelSize: 30*win.u; color: win.accentInk }
-                }
-            }
-        }
-        RowLayout {
-            Layout.fillHeight: true; Layout.fillWidth: true
-            Layout.preferredHeight: 230
-            Layout.margins: win.pad
-            spacing: win.pad
-            ColumnLayout {
-                Layout.preferredWidth: 308*win.u
-                Layout.fillHeight: true
-                spacing: 0
-                Tag {
-                    number: "01"; label: "CPU"
-                    Layout.fillWidth: true
-                    info: win.d.temp ? win.d.temp+"°C" : "—°C"
-                }
-                Meter { objectName: "cpu"; value: win.d.cpu; px: 134*win.u; Layout.alignment: Qt.AlignVCenter }
-                Mono { text: win.d.model || "—"; color: win.dim; Layout.fillWidth: true; elide: Text.ElideRight }
-            }
-            Row {
-                id: bars
-                Layout.fillWidth: true; Layout.fillHeight: true
-                spacing: 7*win.u
-                Repeater {
-                    id: processors
-                    model: win.d.cores
-                    ColumnLayout {
-                        id: core
-                        required property int index
-                        required property int modelData
-                        width: (bars.width+bars.spacing)/processors.count-bars.spacing
-                        height: bars.height
-                        spacing: 6*win.u
-                        Mono {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: core.modelData<0 ? "–" : core.modelData
-                            color: win.acid
-                        }
-                        Column {
-                            id: stack
-                            Layout.fillHeight: true; Layout.fillWidth: true
-                            spacing: 3*win.u
+                        spacing: 10
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
                             Repeater {
-                                model: 20
+                                model: [9,20,30,13,22,8]
                                 Rectangle {
-                                    required property int index
-                                    width: stack.width; height: (stack.height-19*stack.spacing)/20
-                                    color: 20-index<=Math.ceil(core.modelData/5) ? win.acid : win.track
+                                    required property int modelData
+                                    width: 4; height: modelData
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: win.accentInk
                                 }
                             }
                         }
                         Mono {
-                            Layout.alignment: Qt.AlignHCenter
-                            text: core.index.toString().padStart(2,"0")
-                            color: win.dim
+                            text: "PULSE"; color: win.accentInk
+                            font.family: "sans-serif"; font.weight: Font.Black
+                            font.pixelSize: 32; font.letterSpacing: -1.8
                         }
                     }
                 }
+                Row {
+                    spacing: 4
+                    Repeater {
+                        model: 4
+                        Rectangle { width: 4; height: 22; rotation: 23; color: win.ink }
+                    }
+                }
+                Mono { text: "SYS / 01"; color: win.ink; font.bold: true; visible: !win.narrow }
+                Item { Layout.fillWidth: true }
+                Barcode {}
+                Mono { text: win.paused ? qsTr("Ⅱ PAUSED") : qsTr("● LIVE"); color: win.ink; font.bold: true }
+                Mono { text: win.d.clock; font.pixelSize: 15; color: win.ink; font.bold: true }
             }
         }
-        Rectangle { Layout.fillWidth: true; implicitHeight: 2; color: win.paper }
         RowLayout {
-            Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.preferredHeight: 250
+            Layout.fillWidth: true
+            Layout.fillHeight: false
             spacing: 0
-            Tile { gpu: true }
-            Rectangle { Layout.fillHeight: true; implicitWidth: 2; color: win.paper }
-            Tile { gpu: false }
+            Metric {
+                objectName: "cpu"; kind: 0; label: "CPU"; tint: win.acid; value: win.d.cpu
+                caption: (win.d.model || "—").replace("Intel Core ","")
+                note: (win.d.temp ? win.d.temp+"°C" : "—°C")+"  /  "+qsTr("Threads: %1").arg(win.d.cores.length)
+            }
+            Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: win.track }
+            Metric {
+                kind: 1; label: "GPU"; tint: win.ice; value: win.d.gpu
+                caption: value<0 ? qsTr("Unavailable") : win.d.card
+                note: value<0 ? "nvidia-smi: —" : win.d.gpuTemp+"°C / VRAM "+win.num(win.d.vram)+" / "+win.num(win.d.capacity)+" GiB"
+            }
+            Rectangle { Layout.fillHeight: true; implicitWidth: 1; color: win.track }
+            Metric {
+                kind: 2; label: "RAM"; tint: win.hot; value: win.d.ram
+                caption: value<0 ? qsTr("Unavailable") : qsTr("Available: %1 GiB").arg(win.num(win.d.total-win.d.used))
+                note: value<0 ? "/proc/meminfo: —" : win.num(win.d.used)+" / "+win.num(win.d.total)+" GiB"
+            }
         }
-        Rectangle { Layout.fillWidth: true; implicitHeight: 2; color: win.paper }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.paper }
         RowLayout {
-            Layout.fillWidth: true; Layout.preferredHeight: 54*win.u
-            Layout.leftMargin: win.pad-5; Layout.rightMargin: win.pad-5
-            spacing: win.pad
+            Layout.fillWidth: true; Layout.preferredHeight: 44
+            Layout.leftMargin: win.pad; Layout.rightMargin: win.pad
+            spacing: 10
+            Mono { text: "04"; color: win.acid; font.bold: true }
+            Mono { text: qsTr("PROCESSES"); font.family: "sans-serif"; font.weight: Font.Black; font.pixelSize: 17 }
+            Mono {
+                text: search.text ? list.count+"/"+win.tasks.total : String(win.tasks.total)
+                color: win.accentInk; leftPadding: 6; rightPadding: 6; font.bold: true
+                Rectangle { anchors.fill: parent; color: win.acid; z: -1 }
+            }
+            Item { Layout.fillWidth: true }
+            Rectangle {
+                Layout.preferredWidth: win.narrow ? 220 : 285; Layout.preferredHeight: 27
+                color: win.ink; border.color: search.activeFocus ? win.acid : win.dim
+                RowLayout {
+                    anchors.fill: parent; anchors.leftMargin: 7; anchors.rightMargin: 5
+                    Mono { text: "[/]"; color: win.acid }
+                    TextInput {
+                        id: search
+                        objectName: "search"
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        font.family: "monospace"; font.pixelSize: 12
+                        color: win.paper; selectionColor: win.acid; selectedTextColor: win.accentInk
+                        clip: true; verticalAlignment: TextInput.AlignVCenter
+                        Mono { anchors.fill: parent; visible: !search.text; color: win.dim; text: qsTr("Name, PID, user") }
+                        onTextChanged: {
+                            win.tasks.search(text)
+                            list.currentIndex=0
+                            list.positionViewAtBeginning()
+                        }
+                        Keys.onEscapePressed: { clear(); root.forceActiveFocus() }
+                        onAccepted: { root.forceActiveFocus(); win.inspect(0) }
+                    }
+                    Key { text: "×"; visible: search.text.length>0; onPressed: { search.clear(); root.forceActiveFocus() } }
+                }
+            }
+        }
+        ProcessLine { header: true; Layout.fillWidth: true; Layout.preferredHeight: 25 }
+        ListView {
+            id: list
+            objectName: "list"
+            Layout.fillWidth: true; Layout.fillHeight: true
+            Layout.preferredHeight: 360
+            clip: true
+            model: win.rows.length
+            keyNavigationEnabled: false
+            highlightMoveDuration: 0
+            ScrollBar.vertical: ScrollBar { width: 7 }
+            delegate: ProcessLine {
+                id: row
+                required property int index
+                width: list.width; height: 24
+                entry: win.rows[index] ?? ({})
+                picked: ListView.isCurrentItem
+                color: picked ? win.acid : hit.containsMouse ? win.track : index%2 ? Qt.tint(win.ink,Qt.alpha(win.paper,0.035)) : win.ink
+                MouseArea {
+                    id: hit
+                    anchors.fill: parent; hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.forceActiveFocus()
+                        list.currentIndex=row.index
+                        win.inspect(row.index)
+                    }
+                }
+            }
+            Mono {
+                anchors.centerIn: parent
+                visible: !list.count
+                text: win.tasks.total ? qsTr("No matching processes") : qsTr("Unavailable")
+                color: win.dim
+            }
+        }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.track }
+        RowLayout {
+            Layout.fillWidth: true; Layout.preferredHeight: 35
+            Layout.leftMargin: win.pad-4; Layout.rightMargin: win.pad-4
+            spacing: 10
             Key { text: win.paused ? qsTr("[SPACE] Resume") : qsTr("[SPACE] Pause"); onPressed: win.paused = !win.paused }
+            Key { text: qsTr("[ENTER] Details"); onPressed: win.inspect(list.currentIndex) }
             Key { text: qsTr("[T] Palette"); onPressed: win.desktop = !win.desktop }
             Item { Layout.fillWidth: true }
             Key { text: qsTr("[?] Keys"); onPressed: help.open() }
             Key { text: qsTr("[Q] Quit"); onPressed: Qt.quit() }
         }
     }
-    Popup {
+    component Panel: Popup {
+        anchors.centerIn: Overlay.overlay
+        modal: true; focus: true; padding: 20
+        background: Rectangle { color: win.ink; border.color: win.acid; border.width: 1; radius: theme.radius }
+    }
+    Panel {
+        id: info
+        objectName: "info"
+        width: 418
+        contentItem: ColumnLayout {
+            LayoutMirroring.enabled: win.rtl
+            LayoutMirroring.childrenInherit: true
+            spacing: 10
+            RowLayout {
+                Mono { text: win.detail.name ?? qsTr("Process ended"); color: win.acid; font.pixelSize: 19; font.bold: true; Layout.fillWidth: true }
+                Key { text: qsTr("[ESC] Close"); onPressed: info.close() }
+            }
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.track }
+            Repeater {
+                model: win.detail.id ? [
+                    ["PID / PPID", win.detail.pid+" / "+win.detail.ppid],
+                    [qsTr("USER"),win.detail.user],
+                    [qsTr("State"),win.detail.state],
+                    [qsTr("THREADS"),win.detail.threads],
+                    ["CPU",win.detail.cpu>=0 ? win.num(win.detail.cpu)+"%" : "—"],
+                    ["RSS / VIRT",win.num(win.detail.rss)+" / "+win.num(win.detail.vm)+" MiB"],
+                    ["NICE",win.detail.nice],
+                    [qsTr("CPU TIME"),win.detail.runtime],
+                    [qsTr("Elapsed"),win.detail.age]
+                ] : []
+                RowLayout {
+                    required property var modelData
+                    Mono { text: parent.modelData[0]; color: win.dim; Layout.fillWidth: true }
+                    Mono { text: String(parent.modelData[1]); font.bold: true }
+                }
+            }
+        }
+    }
+    Panel {
         id: help
         objectName: "help"
-        anchors.centerIn: Overlay.overlay
-        modal: true; focus: true; padding: 30
-        background: Rectangle { color: win.ink; border.color: win.acid; border.width: 2; radius: theme.radius }
         contentItem: Column {
-            spacing: 14
+            spacing: 12
             Mono { text: "PULSE / "+qsTr("[?] Keys"); color: win.acid }
             Mono { text: qsTr("[SPACE] Pause")+" / "+qsTr("[SPACE] Resume") }
+            Mono { text: qsTr("[/] Search by name, PID or user") }
+            Mono { text: "↑ ↓   "+qsTr("[ENTER] Details") }
+            Mono { text: qsTr("Click a column to sort. CPU: 100% = one thread.") }
             Mono { text: qsTr("[T] Palette")+"   ACID ↔ OMARCHY" }
             Mono { text: qsTr("[Q] Quit") }
-            Mono { text: qsTr("[ESC] Close"); color: win.dim }
+            Key { text: qsTr("[ESC] Close"); color: win.acid; onPressed: help.close() }
         }
     }
 }

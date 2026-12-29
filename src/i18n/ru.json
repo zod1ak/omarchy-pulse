@@ -8,5 +8,19 @@
   "[T] Palette": "[T] Палитра",
   "[?] Keys": "[?] Клавиши",
   "[Q] Quit": "[Q] Выход",
-  "[ESC] Close": "[ESC] Закрыть"
+  "[ESC] Close": "[ESC] Закрыть",
+  "Threads: %1": "Потоки: %1",
+  "PROCESS": "ПРОЦЕСС",
+  "USER": "ВЛАДЕЛЕЦ",
+  "THREADS": "ПОТОКИ",
+  "CPU TIME": "ВРЕМЯ CPU",
+  "PROCESSES": "ПРОЦЕССЫ",
+  "Name, PID, user": "Имя, PID, владелец",
+  "No matching processes": "Процессы не найдены",
+  "[ENTER] Details": "[ENTER] Подробнее",
+  "Process ended": "Процесс завершён",
+  "State": "Состояние",
+  "Elapsed": "Время работы",
+  "[/] Search by name, PID or user": "[/] Поиск по имени, PID или владельцу",
+  "Click a column to sort. CPU: 100% = one thread.": "Сортировка по клику на заголовок. 100% CPU = один поток."
 }
