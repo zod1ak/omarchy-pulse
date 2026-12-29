@@ -1,0 +1,12 @@
+{
+  "Available: %1 GiB": "Available: %1 GiB",
+  "Unavailable": "Unavailable",
+  "Ⅱ PAUSED": "Ⅱ PAUSED",
+  "● LIVE": "● LIVE",
+  "[SPACE] Resume": "[SPACE] Resume",
+  "[SPACE] Pause": "[SPACE] Pause",
+  "[T] Palette": "[T] Palette",
+  "[?] Keys": "[?] Keys",
+  "[Q] Quit": "[Q] Quit",
+  "[ESC] Close": "[ESC] Close"
+}

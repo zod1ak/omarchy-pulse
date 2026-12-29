@@ -1,0 +1,12 @@
+{
+  "Available: %1 GiB": "متاح: %1 GiB",
+  "Unavailable": "غير متاح",
+  "Ⅱ PAUSED": "Ⅱ متوقف",
+  "● LIVE": "● مباشر",
+  "[SPACE] Resume": "[SPACE] استئناف",
+  "[SPACE] Pause": "[SPACE] إيقاف مؤقت",
+  "[T] Palette": "[T] الألوان",
+  "[?] Keys": "[?] المفاتيح",
+  "[Q] Quit": "[Q] خروج",
+  "[ESC] Close": "[ESC] إغلاق"
+}

@@ -1,0 +1,12 @@
+{
+  "Available: %1 GiB": "Ledig: %1 GiB",
+  "Unavailable": "Utilgængelig",
+  "Ⅱ PAUSED": "Ⅱ PAUSE",
+  "● LIVE": "● LIVE",
+  "[SPACE] Resume": "[SPACE] Fortsæt",
+  "[SPACE] Pause": "[SPACE] Pause",
+  "[T] Palette": "[T] Farver",
+  "[?] Keys": "[?] Taster",
+  "[Q] Quit": "[Q] Afslut",
+  "[ESC] Close": "[ESC] Luk"
+}

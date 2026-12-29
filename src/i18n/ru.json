@@ -1,0 +1,12 @@
+{
+  "Available: %1 GiB": "Доступно: %1 GiB",
+  "Unavailable": "Нет данных",
+  "Ⅱ PAUSED": "Ⅱ ПАУЗА",
+  "● LIVE": "● МОНИТОРИНГ",
+  "[SPACE] Resume": "[SPACE] Продолжить",
+  "[SPACE] Pause": "[SPACE] Пауза",
+  "[T] Palette": "[T] Палитра",
+  "[?] Keys": "[?] Клавиши",
+  "[Q] Quit": "[Q] Выход",
+  "[ESC] Close": "[ESC] Закрыть"
+}

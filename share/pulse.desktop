@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Pulse
+Name[ru]=Pulse
+Name[ar]=Pulse
+Name[da]=Pulse
+Comment=Monitor CPU, GPU and RAM
+Comment[ru]=Мониторинг процессора, видеокарты и памяти
+Comment[da]=Overvåg CPU, GPU og RAM
+Comment[ar]=مراقبة المعالج والرسومات والذاكرة
+Exec=pulse
+Icon=pulse
+Terminal=false
+Categories=Utility;
+StartupWMClass=pulse
